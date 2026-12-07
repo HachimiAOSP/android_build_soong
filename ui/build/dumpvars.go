@@ -257,6 +257,7 @@ func dumpMakeVars(ctx Context, config Config, goals, vars []string, tmpDir strin
 var BannerVars = []string{
 	"PLATFORM_VERSION_CODENAME",
 	"PLATFORM_VERSION",
+	"HACHIMI_VERSION",
 	"PRODUCT_SOURCE_ROOT_DIRS",
 	"TARGET_PRODUCT",
 	"TARGET_BUILD_VARIANT",
@@ -278,6 +279,7 @@ var BannerVars = []string{
 	"PRODUCT_IS_AUTOMOTIVE",
 	"WITH_SU",
 	"WITH_GMS",
+	"WITH_PIXEL_UI",
 	"GMS_MAKEFILE",
 	"MAINLINE_MODULES_MAKEFILE",
 	"PRODUCT_SOONG_NAMESPACES",
