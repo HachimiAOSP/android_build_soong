@@ -36,12 +36,14 @@ bootstrap_go_package {
         "log.go",
         "ninja.go",
         "status.go",
+        "uni_socket.go",
     ],
     testSrcs: [
         "critical_path_test.go",
         "kati_test.go",
         "ninja_test.go",
         "status_test.go",
+        "uni_socket_test.go",
     ],
 }
 

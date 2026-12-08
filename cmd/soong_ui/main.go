@@ -202,6 +202,9 @@ func main() {
 	// Hook up the terminal output and tracer to Status.
 	stat.AddOutput(output)
 	stat.AddOutput(trace.StatusTracer())
+	if sockPath := os.Getenv("UNI_STATUS_SOCKET"); sockPath != "" {
+		stat.AddOutput(status.NewUniSocketOutput(sockPath))
+	}
 
 	// Set up a cleanup procedure in case the normal termination process doesn't work.
 	sigNumFunc := signal.SetupSignals(log, cancel, func() {
