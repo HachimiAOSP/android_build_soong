@@ -51,9 +51,10 @@ var (
 const configCacheFile = "config.cache"
 
 type ConfigCache struct {
-	AvailableEnvHash             proptools.Hash
-	ProductVariableFileTimestamp int64
-	SoongBuildFileTimestamp      int64
+	AvailableEnvHash        proptools.Hash
+	ProductVariableFileHash proptools.Hash
+	SoongBuildFileTimestamp int64
+	KatiEnabled             bool
 }
 
 func init() {
@@ -187,16 +188,23 @@ func writeDepFile(outputFile string, eventHandler *metrics.EventHandler, ninjaDe
 	maybeQuit(err, "error writing depfile '%s'", depFile)
 }
 
-// Check if there are changes to the environment file, product variable file and
-// soong_build binary, in which case no incremental will be performed.
+// Check if there are changes to the environment file, product variable file,
+// kati mode, or soong_build binary, in which case no incremental will be performed.
 func incrementalValid(config android.Config, configCacheFile string) (*ConfigCache, bool) {
 	var newConfigCache ConfigCache
 	data, err := os.ReadFile(shared.JoinPath(topDir, availableEnvFile))
 	maybeQuit(err, "")
 
 	newConfigCache.AvailableEnvHash, err = proptools.CalculateHashReflection(data)
-	newConfigCache.ProductVariableFileTimestamp = getFileTimestamp(filepath.Join(topDir, cmdlineArgs.SoongVariables))
+	maybeQuit(err, "")
+
+	varData, err := os.ReadFile(filepath.Join(topDir, cmdlineArgs.SoongVariables))
+	maybeQuit(err, "")
+	newConfigCache.ProductVariableFileHash, err = proptools.CalculateHashReflection(varData)
+	maybeQuit(err, "")
+
 	newConfigCache.SoongBuildFileTimestamp = getFileTimestamp(filepath.Join(topDir, config.HostToolDir(), "soong_build"))
+	newConfigCache.KatiEnabled = cmdlineArgs.KatiEnabled
 	//TODO(b/344917959): out/soong/dexpreopt.config might need to be checked as well.
 
 	file, err := os.Open(configCacheFile)
@@ -222,11 +230,14 @@ func incrementalValid(config android.Config, configCacheFile string) (*ConfigCac
 		if newConfigCache.AvailableEnvHash != configCache.AvailableEnvHash {
 			fmt.Println("Soong analysis cache miss: available environment changed")
 		}
-		if newConfigCache.ProductVariableFileTimestamp != configCache.ProductVariableFileTimestamp {
+		if newConfigCache.ProductVariableFileHash != configCache.ProductVariableFileHash {
 			fmt.Println("Soong analysis cache miss: product variables changed")
 		}
 		if newConfigCache.SoongBuildFileTimestamp != configCache.SoongBuildFileTimestamp {
 			fmt.Println("Soong analysis cache miss: soong_build changed")
+		}
+		if newConfigCache.KatiEnabled != configCache.KatiEnabled {
+			fmt.Println("Soong analysis cache miss: kati mode changed")
 		}
 	}
 	return &newConfigCache, valid
@@ -331,7 +342,9 @@ func main() {
 	var configCache *ConfigCache
 	configFile := filepath.Join(topDir, ctx.Config().OutDir(), configCacheFile)
 	incremental := false
-	// Tie incremental analysis to soong-only for now.
+	// Tie incremental analysis to soong-only builds: KatiEnabled forces
+	// SetSplitAllVariants(true), which expands incremental provider caches and
+	// sharded ninja files to 8+ GB and causes severe swap thrashing on 32 GB hosts.
 	ctx.SetIncrementalEnabled(cmdlineArgs.IncrementalBuildActions && !cmdlineArgs.KatiEnabled)
 	if ctx.GetIncrementalEnabled() {
 		configCache, incremental = incrementalValid(ctx.Config(), configFile)

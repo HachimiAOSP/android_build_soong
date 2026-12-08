@@ -16,6 +16,8 @@ package android
 
 import (
 	"os"
+	"slices"
+	"strings"
 	"text/scanner"
 
 	"github.com/google/blueprint"
@@ -123,6 +125,45 @@ type earlyModuleContext struct {
 
 	kind   moduleKind
 	config Config
+}
+
+var defaultTransientGlobExcludes = []struct {
+	pattern string
+	token   string
+}{
+	{"**/__pycache__", "__pycache__"},
+	{"**/__pycache__/*", "__pycache__"},
+	{"**/*.pyc", ".pyc"},
+	{"**/*.pyo", ".pyo"},
+	{"**/*~", "~"},
+}
+
+func withTransientGlobExcludes(args pathtools.GlobArgs) pathtools.GlobArgs {
+	if !pathtools.IsGlob(args.Pattern) && (!args.ExpandBraces || !strings.ContainsAny(args.Pattern, "{}")) {
+		return args
+	}
+	var extra []string
+	for _, ex := range defaultTransientGlobExcludes {
+		if strings.Contains(args.Pattern, ex.token) {
+			continue
+		}
+		if slices.Contains(args.Excludes, ex.pattern) {
+			continue
+		}
+		extra = append(extra, ex.pattern)
+	}
+	if len(extra) == 0 {
+		return args
+	}
+	excludes := make([]string, 0, len(args.Excludes)+len(extra))
+	excludes = append(excludes, args.Excludes...)
+	excludes = append(excludes, extra...)
+	args.Excludes = excludes
+	return args
+}
+
+func (e *earlyModuleContext) Glob(args pathtools.GlobArgs) ([]string, error) {
+	return e.EarlyModuleContext.Glob(withTransientGlobExcludes(args))
 }
 
 func (e *earlyModuleContext) GlobPaths(args pathtools.GlobArgs) Paths {

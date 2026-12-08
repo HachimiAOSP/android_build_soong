@@ -242,6 +242,10 @@ func (s *singletonContextAdaptor) Config() Config {
 	return s.SingletonContext.Config().(Config)
 }
 
+func (s *singletonContextAdaptor) Glob(args pathtools.GlobArgs) ([]string, error) {
+	return s.SingletonContext.Glob(withTransientGlobExcludes(args))
+}
+
 func (s *singletonContextAdaptor) DeviceConfig() DeviceConfig {
 	return DeviceConfig{s.Config().deviceConfig}
 }
