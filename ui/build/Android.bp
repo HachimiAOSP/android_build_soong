@@ -76,6 +76,7 @@ bootstrap_go_package {
         "sandbox_config.go",
         "soong.go",
         "test_build.go",
+        "uni.go",
         "update_api.go",
         "upload.go",
         "util.go",
@@ -87,6 +88,7 @@ bootstrap_go_package {
         "environment_test.go",
         "proc_sync_test.go",
         "rbe_test.go",
+        "uni_test.go",
         "util_test.go",
     ],
     darwin: {

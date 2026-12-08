@@ -95,6 +95,18 @@ var commands = []command{
 		config:      buildActionConfig,
 		stdio:       stdio,
 		run:         runMake,
+	}, {
+		flag:        "--uni-prepare-mode",
+		description: "prepare Soong/Kati build graph and export uni state JSON",
+		config:      build.NewConfig,
+		stdio:       stdio,
+		run:         runUniPrepare,
+	}, {
+		flag:        "--uni-ninja-mode",
+		description: "execute Ninja against a previously prepared uni build graph",
+		config:      build.NewConfig,
+		stdio:       stdio,
+		run:         runUniNinja,
 	},
 }
 
@@ -631,6 +643,14 @@ func runMake(ctx build.Context, config build.Config, _ []string) {
 	}
 
 	build.Build(ctx, config)
+}
+
+func runUniPrepare(ctx build.Context, config build.Config, _ []string) {
+	build.BuildUniPrepare(ctx, config)
+}
+
+func runUniNinja(ctx build.Context, config build.Config, _ []string) {
+	build.BuildUniNinja(ctx, config)
 }
 
 // getCommand finds the appropriate command based on args[1] flag. args[0]

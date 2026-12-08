@@ -225,6 +225,9 @@ func runNinja(ctx Context, config Config, ninjaArgs []string) {
 	default:
 		// NINJA_NINJA or NINJA_NINJAGO.
 		executable = config.NinjaBin()
+		if customNinja, ok := config.Environment().Get("UNI_NINJA_BIN"); ok && strings.TrimSpace(customNinja) != "" {
+			executable = customNinja
+		}
 		args = []string{
 			"-d", "keepdepfile",
 			"-d", "keeprsp",

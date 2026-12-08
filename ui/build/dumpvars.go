@@ -463,6 +463,9 @@ func runMakeProductConfig(ctx Context, config Config) {
 		"BUILD_BROKEN_USES_BUILD_STATIC_LIBRARY",
 		"SOONG_INCREMENTAL_ANALYSIS",
 	}, exportEnvVars, BannerVars, sisoStringVars, earlyReleaseConfigVars, releaseConfigVars)
+	if statePath, ok := config.Environment().Get("UNI_STATE_FILE"); ok && statePath != "" {
+		allVars = append(allVars, "PRODUCT_PACKAGES")
+	}
 
 	makeVars, err := dumpMakeVars(ctx, config, config.Arguments(), allVars, "", DUMPVARS_PRODUCT_CONFIG)
 	if err != nil {
@@ -497,6 +500,9 @@ func runMakeProductConfig(ctx Context, config Config) {
 	config.SetNinjaArgs(strings.Fields(makeVars["NINJA_GOALS"]))
 	config.SetTargetDevice(makeVars["TARGET_DEVICE"])
 	config.SetTargetDeviceDir(makeVars["TARGET_DEVICE_DIR"])
+	if pkgs := strings.Fields(makeVars["PRODUCT_PACKAGES"]); len(pkgs) > 0 {
+		config.uniProductPackages = pkgs
+	}
 	config.setupSandboxConfig(ctx, makeVars)
 
 	config.updateSisoConfigVars(makeVars)

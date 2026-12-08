@@ -116,8 +116,9 @@ subninja {{.SoongNinjaFile}}
 `))
 
 func createCombinedBuildNinjaFile(ctx Context, config Config) {
-	// If we're in SkipKati mode but want to run kati ninja, skip creating this file if it already exists
-	if config.SkipKati() && !config.SkipKatiNinja() {
+	// If we're in SkipKati mode (including --uni-ninja-mode), avoid rewriting
+	// an existing combined ninja file so its mtime stays stable across phases.
+	if config.SkipKati() && (!config.SkipKatiNinja() || config.SkipSoong()) {
 		if _, err := os.Stat(config.CombinedNinjaFile()); err == nil || !os.IsNotExist(err) {
 			return
 		}

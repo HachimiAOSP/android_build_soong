@@ -167,12 +167,13 @@ type configImpl struct {
 	cipdAuthConfig                       CipdAuthConfigType
 
 	// From the product config
-	katiArgs        []string
-	ninjaArgs       []string
-	katiSuffix      string
-	targetDevice    string
-	targetDeviceDir string
-	sandboxConfig   *SandboxConfig
+	katiArgs           []string
+	ninjaArgs          []string
+	katiSuffix         string
+	targetDevice       string
+	targetDeviceDir    string
+	uniProductPackages []string
+	sandboxConfig      *SandboxConfig
 
 	// From the command line release config, only used when product config is skipped.
 	releaseConfigJSON string
