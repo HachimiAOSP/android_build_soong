@@ -50,8 +50,13 @@ type uniState struct {
 	R8ModulesReady    bool           `json:"r8_modules_ready"`
 	TaskMetadata      string         `json:"task_metadata,omitempty"`
 	Dist              bool           `json:"dist"`
-	GraphFingerprint  string         `json:"graph_fingerprint"`
-	GraphFiles        []uniGraphFile `json:"graph_files"`
+	GraphFingerprint     string            `json:"graph_fingerprint"`
+	GraphFiles           []uniGraphFile    `json:"graph_files"`
+	ReleaseConfigVars    map[string]string `json:"release_config_vars,omitempty"`
+	AndroidJavaHome      string            `json:"android_java_home,omitempty"`
+	BrokenDupRules       bool              `json:"broken_dup_rules,omitempty"`
+	BrokenMissingOutputs bool              `json:"broken_missing_outputs,omitempty"`
+	BrokenNinjaEnvVars   []string          `json:"broken_ninja_env_vars,omitempty"`
 }
 
 func saveUniState(path string, state uniState) error {
@@ -220,33 +225,46 @@ func BuildUniPrepare(ctx Context, config Config) {
 	}
 
 	allModules := collectNinjaPhonyModules(soongNinja, katiBuild)
+	var releaseVars map[string]string
+	if len(config.releaseConfigVars) > 0 {
+		releaseVars = make(map[string]string, len(config.releaseConfigVars))
+		for k, v := range config.releaseConfigVars {
+			releaseVars[k] = v
+		}
+	}
+	androidJavaHome, _ := config.Environment().Get("ANDROID_JAVA_HOME")
 
 	state := uniState{
-		Version:           uniStateVersion,
-		SourceRoot:        absPath(ctx, "."),
-		OutDir:            absPath(ctx, config.OutDir()),
-		ProductOut:        absIfSet(ctx, config.ProductOut()),
-		TargetProduct:     targetProduct,
-		TargetDevice:      config.TargetDevice(),
-		TargetRelease:     targetRelease,
-		BuildVariant:      config.TargetBuildVariant(),
-		BuildDateTime:     config.BuildDateTime(),
-		BuildDateTimeFile: buildDateAbs,
-		KatiSuffix:        config.KatiSuffix(),
-		SkipKatiNinja:     config.SkipKatiNinja(),
-		CombinedNinja:     combinedNinja,
-		SoongNinja:        soongNinja,
-		SoongVariables:    soongVars,
-		KatiEnvironment:   katiEnv,
-		KatiBuildNinja:    katiBuild,
-		KatiPackageNinja:  katiPkg,
-		OriginalArgs:      origArgs,
-		NinjaArgs:         ninjaArgs,
-		ProductPackages:   append([]string(nil), config.uniProductPackages...),
-		AllModules:        allModules,
-		Dist:              wasDist,
-		GraphFingerprint:  fingerprint,
-		GraphFiles:        graphFiles,
+		Version:              uniStateVersion,
+		SourceRoot:           absPath(ctx, "."),
+		OutDir:               absPath(ctx, config.OutDir()),
+		ProductOut:           absIfSet(ctx, config.ProductOut()),
+		TargetProduct:        targetProduct,
+		TargetDevice:         config.TargetDevice(),
+		TargetRelease:        targetRelease,
+		BuildVariant:         config.TargetBuildVariant(),
+		BuildDateTime:        config.BuildDateTime(),
+		BuildDateTimeFile:    buildDateAbs,
+		KatiSuffix:           config.KatiSuffix(),
+		SkipKatiNinja:        config.SkipKatiNinja(),
+		CombinedNinja:        combinedNinja,
+		SoongNinja:           soongNinja,
+		SoongVariables:       soongVars,
+		KatiEnvironment:      katiEnv,
+		KatiBuildNinja:       katiBuild,
+		KatiPackageNinja:     katiPkg,
+		OriginalArgs:         origArgs,
+		NinjaArgs:            ninjaArgs,
+		ProductPackages:      append([]string(nil), config.uniProductPackages...),
+		AllModules:           allModules,
+		Dist:                 wasDist,
+		GraphFingerprint:     fingerprint,
+		GraphFiles:           graphFiles,
+		ReleaseConfigVars:    releaseVars,
+		AndroidJavaHome:      androidJavaHome,
+		BrokenDupRules:       config.BuildBrokenDupRules(),
+		BrokenMissingOutputs: config.BuildBrokenMissingOutputs(),
+		BrokenNinjaEnvVars:   append([]string(nil), config.BuildBrokenNinjaUsesEnvVars()...),
 	}
 
 	if err := saveUniState(statePath, state); err != nil {
@@ -254,10 +272,25 @@ func BuildUniPrepare(ctx Context, config Config) {
 	}
 }
 
+func readSoongEnvEntry(soongOutDir, key string) string {
+	data, err := os.ReadFile(filepath.Join(soongOutDir, "soong.environment.available"))
+	if err != nil {
+		return ""
+	}
+	var env struct {
+		Entries map[string]string `json:"entries"`
+	}
+	if err := json.Unmarshal(data, &env); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(env.Entries[key])
+}
+
 // BuildUniNinja executes Ninja against a graph previously prepared by
 // BuildUniPrepare, restoring build identity from UNI_STATE_FILE without
 // re-running product config, Soong, or Kati.
 func BuildUniNinja(ctx Context, config Config) {
+	var javaHomeFallback string
 	if statePath, ok := config.Environment().Get("UNI_STATE_FILE"); ok && strings.TrimSpace(statePath) != "" {
 		state, err := loadUniState(statePath)
 		if err != nil {
@@ -285,6 +318,31 @@ func BuildUniNinja(ctx Context, config Config) {
 		}
 		config.skipKatiNinja = state.SkipKatiNinja
 		config.skipKatiControlledByFlags = true
+		if len(state.ReleaseConfigVars) > 0 {
+			config.releaseConfigVars = make(map[string]string, len(state.ReleaseConfigVars))
+			for k, v := range state.ReleaseConfigVars {
+				config.releaseConfigVars[k] = v
+			}
+		}
+		javaHomeFallback = strings.TrimSpace(state.AndroidJavaHome)
+		if state.BrokenDupRules {
+			config.SetBuildBrokenDupRules(true)
+		}
+		if state.BrokenMissingOutputs {
+			config.SetBuildBrokenMissingOutputs(true)
+		}
+		if len(state.BrokenNinjaEnvVars) > 0 {
+			config.SetBuildBrokenNinjaUsesEnvVars(state.BrokenNinjaEnvVars)
+		}
+	}
+
+	if _, hasOverride := config.Environment().Get("OVERRIDE_ANDROID_JAVA_HOME"); !hasOverride && len(config.releaseConfigVars) == 0 {
+		if javaHomeFallback == "" {
+			javaHomeFallback = readSoongEnvEntry(config.SoongOutDir(), "ANDROID_JAVA_HOME")
+		}
+		if javaHomeFallback != "" {
+			config.Environment().Set("OVERRIDE_ANDROID_JAVA_HOME", javaHomeFallback)
+		}
 	}
 
 	config.skipConfig = true
