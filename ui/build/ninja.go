@@ -68,13 +68,19 @@ func runNinja(ctx Context, config Config, ninjaArgs []string) {
 	case NINJA_N2:
 		executable = config.N2Bin()
 		args = []string{
-			"-d", "trace",
-			// TODO: implement these features, or remove them.
-			//"-d", "keepdepfile",
-			//"-d", "keeprsp",
-			//"-d", "stats",
+			"-d", "keepdepfile",
+			"-d", "keeprsp",
+			"-d", "stats",
 			"--frontend-file", fifo,
+			"-o", "usesphonyoutputs=yes",
+			"-w", "dupbuild=err",
+			"-w", "missingdepfile=err",
 			"-j", strconv.Itoa(parallel),
+		}
+		if !config.BuildBrokenMissingOutputs() {
+			args = append(args, "-w", "missingoutfile=err")
+		} else {
+			args = append(args, "-w", "missingoutfile=warn")
 		}
 	case NINJA_SISO:
 		executable = config.SisoBin()
@@ -288,7 +294,7 @@ func runNinja(ctx Context, config Config, ninjaArgs []string) {
 
 	// TODO(b/346806126): implement this for the other ninjaCommand values.
 	switch config.ninjaCommand {
-	case NINJA_NINJA:
+	case NINJA_NINJA, NINJA_N2:
 		switch config.NinjaWeightListSource() {
 		case NINJA_LOG:
 			cmd.Args = append(cmd.Args, "-o", "usesninjalogasweightlist=yes")

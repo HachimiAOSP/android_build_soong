@@ -2359,9 +2359,27 @@ func (c *configImpl) NinjaBin() string {
 }
 
 func (c *configImpl) N2Bin() string {
+	if custom, ok := c.environ.Get("UNI_NINJA_BIN"); ok && strings.TrimSpace(custom) != "" {
+		return strings.TrimSpace(custom)
+	}
+	built := filepath.Join(c.OutDir(), "host", c.HostPrebuiltTag(), "bin", "n2")
+	if info, err := os.Stat(built); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
+		return built
+	}
+	bkPrebuilt := filepath.Join("prebuilts/bktoolbox", c.HostPrebuiltTag(), "bin", "n2")
+	if info, err := os.Stat(bkPrebuilt); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
+		return bkPrebuilt
+	}
 	path := c.PrebuiltBuildTool("n2")
-	// Use musl instead of glibc because glibc on the build server is old and has bugs
-	return strings.ReplaceAll(path, "/linux-x86/", "/linux_musl-x86/")
+	if _, err := os.Stat(path); err == nil {
+		return path
+	}
+	// Fallback to musl prebuilt if the primary prebuilt path is absent.
+	muslPath := strings.ReplaceAll(path, "/linux-x86/", "/linux_musl-x86/")
+	if _, err := os.Stat(muslPath); err == nil {
+		return muslPath
+	}
+	return path
 }
 
 func (c *configImpl) SisoBin() string {
