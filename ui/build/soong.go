@@ -324,6 +324,13 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
 
 	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
 	invocationEnv := make(map[string]string)
+	if memLimit := strings.TrimSpace(os.Getenv("GOMEMLIMIT")); memLimit != "" {
+		invocationEnv["GOMEMLIMIT"] = memLimit
+	} else if memLimitBytes := strings.TrimSpace(os.Getenv("SOONG_ANALYSIS_MEMORY_LIMIT_BYTES")); memLimitBytes != "" {
+		if n, err := strconv.ParseInt(memLimitBytes, 10, 64); err == nil && n > 0 {
+			invocationEnv["GOMEMLIMIT"] = strconv.FormatInt(n, 10) + "B"
+		}
+	}
 	if pb.debugPort != "" {
 		//debug mode
 		commonArgs = append(commonArgs, "--delve_listen", pb.debugPort,
